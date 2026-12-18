@@ -282,3 +282,499 @@
   </div>
 </div>
 
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const pill = document.getElementById('syncStatus');
+  const setStatus = (text, state) => {
+    if (!pill) return;
+    pill.textContent = text;
+    pill.classList.remove('online', 'error');
+    if (state) pill.classList.add(state);
+  };
+
+  const fallbackTimer = setTimeout(() => {
+    if (pill && pill.textContent === 'Conectando...') {
+      setStatus('Modo local (sin respuesta de nube)', 'error');
+      if (window.renderTable) window.renderTable();
+    }
+  }, 4000);
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBdw2HIXb1Xn77lJQ4IDUAa9KdznI2jpng",
+    authDomain: "inventario-calzados.firebaseapp.com",
+    databaseURL: "https://inventario-calzados-default-rtdb.firebaseio.com",
+    projectId: "inventario-calzados",
+    storageBucket: "inventario-calzados.firebasestorage.app",
+    messagingSenderId: "866457113901",
+    appId: "1:866457113901:web:c3c97f26310b511952afa4",
+    measurementId: "G-RRZKW0M8HX"
+  };
+
+  try {
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const rootRef = ref(db, 'lista_calzado_simple');
+
+    let ignorarSiguienteSnapshot = false;
+
+    window.guardarTodoEnNube = (data) => {
+      ignorarSiguienteSnapshot = true;
+      set(rootRef, data)
+        .then(() => setStatus('Sincronizado con Firebase', 'online'))
+        .catch((err) => {
+          console.error('Firebase set error:', err);
+          setStatus('Sin permiso en Firebase', 'error');
+          if (window.mostrarAviso) {
+            window.mostrarAviso('Guardado solo en este navegador: Firebase rechazó la escritura.');
+          }
+        });
+    };
+
+    onValue(rootRef, (snapshot) => {
+      clearTimeout(fallbackTimer);
+      setStatus('Sincronizado con Firebase', 'online');
+
+      if (ignorarSiguienteSnapshot) {
+        ignorarSiguienteSnapshot = false;
+        return;
+      }
+
+      const val = snapshot.val();
+      if (val && typeof val === 'object') {
+        window.inventario = val;
+        localStorage.setItem('lista_calzado_simple', JSON.stringify(window.inventario));
+      }
+      if (window.renderTable) window.renderTable();
+    }, (err) => {
+      clearTimeout(fallbackTimer);
+      console.error('Firebase read error:', err);
+      setStatus('Modo local', 'error');
+      if (window.renderTable) window.renderTable();
+    });
+  } catch (err) {
+    clearTimeout(fallbackTimer);
+    console.error('Firebase init error:', err);
+    setStatus('Modo local', 'error');
+    if (window.renderTable) window.renderTable();
+  }
+</script>
+
+<script>
+  try {
+    window.inventario = JSON.parse(localStorage.getItem('lista_calzado_simple')) || {};
+  } catch (_) {
+    window.inventario = {};
+  }
+  let codigoEditando = null;
+
+  function escaparHTML(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  window.mostrarAviso = function(mensaje) {
+    const toast = document.getElementById('toast');
+    toast.textContent = mensaje;
+    toast.style.display = 'block';
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 4000);
+  };
+
+  function guardarDatos() {
+    localStorage.setItem('lista_calzado_simple', JSON.stringify(window.inventario));
+    window.renderTable();
+    if (window.guardarTodoEnNube) {
+      window.guardarTodoEnNube(window.inventario);
+    }
+  }
+
+  function generarCodigoAutomatico() {
+    const nums = Object.keys(window.inventario)
+      .map(c => parseInt(String(c).replace(/\D/g, ''), 10))
+      .filter(n => !isNaN(n));
+    const siguiente = (nums.length ? Math.max(...nums) : 0) + 1;
+    return `CAL-${String(siguiente).padStart(3, '0')}`;
+  }
+
+  function normalizarClaveModelo(tipo, modelo) {
+    return `${tipo.trim().toLowerCase()}::${modelo.trim().toLowerCase().replace(/\s+/g, ' ')}`;
+  }
+
+  function buscarExistentePorModelo(tipo, modelo) {
+    const claveBuscada = normalizarClaveModelo(tipo, modelo);
+    return Object.values(window.inventario).find(item =>
+      item && normalizarClaveModelo(item.tipo || '', item.modelo || '') === claveBuscada
+    );
+  }
+
+  function autocompletarModelo() {
+    const tipo = document.getElementById('tipo').value;
+    const modelo = document.getElementById('modelo').value.trim();
+    if (!modelo) return;
+    const existente = buscarExistentePorModelo(tipo, modelo);
+    if (existente) {
+      const precioInput = document.getElementById('precio');
+      const obsInput = document.getElementById('observacion');
+      if (!precioInput.value && existente.precio !== undefined) precioInput.value = existente.precio;
+      if (!obsInput.value && existente.observacion) obsInput.value = existente.observacion;
+    }
+  }
+
+  function ordenarTallas(a, b) {
+    const numA = parseFloat(a[0]);
+    const numB = parseFloat(b[0]);
+    if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+    return String(a[0]).localeCompare(String(b[0]));
+  }
+
+  function normalizarDetalleTallas(item) {
+    const base = Number(item.precio) || 0;
+    const raw = item.detalleTallas || item.tallas || {};
+    const out = {};
+    Object.entries(raw).forEach(([talla, val]) => {
+      if (typeof val === 'object' && val !== null) {
+        out[talla] = {
+          qty: Number(val.qty) || 0,
+          precio: val.precio !== undefined ? Number(val.precio) : base
+        };
+      } else {
+        out[talla] = { qty: Number(val) || 0, precio: base };
+      }
+    });
+    return out;
+  }
+
+  function parsearTallasConPrecio(texto, precioBase) {
+    const detalle = {};
+    const partes = texto.split(/[,;\s]+/).map(p => p.trim()).filter(Boolean);
+
+    function sumar(talla, qty, precio) {
+      if (!detalle[talla]) {
+        detalle[talla] = { qty: 0, precio };
+      }
+      detalle[talla].qty += qty;
+      if (precio !== null && !isNaN(precio)) {
+        detalle[talla].precio = precio;
+      }
+    }
+
+    partes.forEach(parte => {
+      let precioEspecifico = precioBase;
+      let spec = parte;
+      const arroba = parte.lastIndexOf('@');
+      if (arroba !== -1) {
+        const p = parseFloat(parte.slice(arroba + 1));
+        if (!isNaN(p)) precioEspecifico = p;
+        spec = parte.slice(0, arroba);
+      }
+
+      const rango = spec.match(/^(\d+)-(\d+)$/);
+      if (rango) {
+        const min = Math.min(parseInt(rango[1], 10), parseInt(rango[2], 10));
+        const max = Math.max(parseInt(rango[1], 10), parseInt(rango[2], 10));
+        for (let t = min; t <= max; t++) {
+          sumar(String(t), 1, precioEspecifico);
+        }
+        return;
+      }
+
+      const mult = spec.match(/^([a-zA-Z0-9.]+)[xX](\d+)$/);
+      if (mult) {
+        sumar(mult[1], parseInt(mult[2], 10) || 1, precioEspecifico);
+        return;
+      }
+
+      if (spec) {
+        sumar(spec, 1, precioEspecifico);
+      }
+    });
+
+    return detalle;
+  }
+
+  function unirNotas(actual, nueva) {
+    const a = (actual || '').trim();
+    const b = (nueva || '').trim();
+    if (!b) return a;
+    if (!a) return b;
+    if (a.toLowerCase().includes(b.toLowerCase())) return a;
+    return `${a} | ${b}`;
+  }
+
+  document.getElementById('itemForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const tipo = document.getElementById('tipo').value;
+    const modelo = document.getElementById('modelo').value.trim();
+    const tallasTexto = document.getElementById('tallasInput').value.trim();
+    const precioBase = parseFloat(document.getElementById('precio').value) || 0;
+    const observacion = document.getElementById('observacion').value.trim();
+
+    const nuevas = parsearTallasConPrecio(tallasTexto, precioBase);
+    const paresNuevos = Object.values(nuevas).reduce((s, d) => s + Number(d.qty || 0), 0);
+    if (paresNuevos === 0) {
+      alert('Ingresa al menos una talla válida (ej: 18-24@30 o 35-40).');
+      return;
+    }
+
+    const existente = buscarExistentePorModelo(tipo, modelo);
+
+    if (existente) {
+      const combinado = normalizarDetalleTallas(existente);
+      Object.entries(nuevas).forEach(([talla, info]) => {
+        if (!combinado[talla]) {
+          combinado[talla] = { qty: 0, precio: info.precio };
+        }
+        combinado[talla].qty += Number(info.qty || 0);
+        combinado[talla].precio = info.precio;
+      });
+
+      existente.detalleTallas = combinado;
+      existente.precio = precioBase;
+      existente.observacion = unirNotas(existente.observacion, observacion);
+      window.mostrarAviso(`Sumado a ${existente.codigo} (${existente.modelo}): +${paresNuevos} par(es).`);
+    } else {
+      const codigo = generarCodigoAutomatico();
+      window.inventario[codigo] = {
+        codigo,
+        tipo,
+        modelo,
+        precio: precioBase,
+        observacion,
+        detalleTallas: nuevas
+      };
+      window.mostrarAviso(`Creado ${codigo} (${modelo}) con ${paresNuevos} par(es).`);
+    }
+
+    guardarDatos();
+    document.getElementById('modelo').value = '';
+    document.getElementById('tallasInput').value = '';
+    document.getElementById('precio').value = '';
+    document.getElementById('observacion').value = '';
+    document.getElementById('modelo').focus();
+  });
+
+  function crearFilaEdicion(talla = '', qty = 1, precio = 0) {
+    const row = document.createElement('div');
+    row.className = 'talla-edit-row';
+    row.innerHTML = `
+      <input type="text" class="ed-talla" placeholder="Talla (ej: 37)" value="${escaparHTML(talla)}">
+      <input type="number" class="ed-qty" min="1" placeholder="Cant." value="${Number(qty) || 1}">
+      <input type="number" class="ed-precio" step="0.01" min="0" placeholder="Precio" value="${Number(precio) || 0}">
+      <button type="button" class="btn-danger btn-sm" onclick="this.parentElement.remove()">✕</button>
+    `;
+    return row;
+  }
+
+  function agregarFilaEdicion() {
+    const base = parseFloat(document.getElementById('editPrecioBase').value) || 0;
+    document.getElementById('editTallasList').appendChild(crearFilaEdicion('', 1, base));
+  }
+
+  function abrirModalEditar(codigo) {
+    const item = window.inventario[codigo];
+    if (!item) return;
+    codigoEditando = codigo;
+
+    document.getElementById('editTitle').textContent = `Editar ${codigo}`;
+    document.getElementById('editTipo').value = item.tipo || 'Zapatilla';
+    document.getElementById('editModelo').value = item.modelo || '';
+    document.getElementById('editPrecioBase').value = Number(item.precio) || 0;
+    document.getElementById('editObs').value = item.observacion || '';
+
+    const list = document.getElementById('editTallasList');
+    list.innerHTML = '';
+
+    const entries = Object.entries(normalizarDetalleTallas(item)).sort(ordenarTallas);
+    if (entries.length === 0) {
+      list.appendChild(crearFilaEdicion('', 1, Number(item.precio) || 0));
+    } else {
+      entries.forEach(([talla, info]) => {
+        list.appendChild(crearFilaEdicion(talla, info.qty, info.precio));
+      });
+    }
+
+    document.getElementById('editModal').classList.add('open');
+  }
+
+  function cerrarModal() {
+    codigoEditando = null;
+    document.getElementById('editModal').classList.remove('open');
+  }
+
+  function cerrarModalFondo(e) {
+    if (e.target.id === 'editModal') cerrarModal();
+  }
+
+  function guardarEdicion() {
+    if (!codigoEditando || !window.inventario[codigoEditando]) return;
+    const item = window.inventario[codigoEditando];
+    const tipo = document.getElementById('editTipo').value;
+    const modelo = document.getElementById('editModelo').value.trim();
+    const precioBase = parseFloat(document.getElementById('editPrecioBase').value) || 0;
+    const obs = document.getElementById('editObs').value.trim();
+
+    if (!modelo) {
+      alert('El modelo no puede estar vacío.');
+      return;
+    }
+
+    const rows = document.querySelectorAll('#editTallasList .talla-edit-row');
+    const nuevoDetalle = {};
+
+    rows.forEach(row => {
+      const talla = row.querySelector('.ed-talla').value.trim();
+      const qty = parseInt(row.querySelector('.ed-qty').value, 10) || 0;
+      const precio = parseFloat(row.querySelector('.ed-precio').value);
+      if (talla && qty > 0) {
+        if (!nuevoDetalle[talla]) {
+          nuevoDetalle[talla] = { qty: 0, precio: isNaN(precio) ? precioBase : precio };
+        }
+        nuevoDetalle[talla].qty += qty;
+        if (!isNaN(precio)) nuevoDetalle[talla].precio = precio;
+      }
+    });
+
+    if (Object.keys(nuevoDetalle).length === 0) {
+      alert('Deja al menos una talla con cantidad mayor a 0.');
+      return;
+    }
+
+    item.tipo = tipo;
+    item.modelo = modelo;
+    item.precio = precioBase;
+    item.observacion = obs;
+    item.detalleTallas = nuevoDetalle;
+    delete item.tallas;
+
+    guardarDatos();
+    window.mostrarAviso(`Actualizado ${codigoEditando} (${modelo}).`);
+    cerrarModal();
+  }
+
+  function eliminarModelo(codigo) {
+    if (confirm(`¿Quitar ${codigo}?`)) {
+      delete window.inventario[codigo];
+      guardarDatos();
+    }
+  }
+
+  function vaciarLista() {
+    if (prompt('Escribe DEVOLVER para vaciar toda la lista:') === 'DEVOLVER') {
+      window.inventario = {};
+      guardarDatos();
+    }
+  }
+
+  function exportarCSV() {
+    const filas = [['Codigo', 'Tipo', 'Modelo', 'Talla', 'Cantidad', 'Precio_Talla', 'Subtotal', 'Nota']];
+    Object.values(window.inventario)
+      .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo)))
+      .forEach(item => {
+        const entries = Object.entries(normalizarDetalleTallas(item)).sort(ordenarTallas);
+        entries.forEach(([talla, info]) => {
+          const qty = Number(info.qty) || 0;
+          const precio = Number(info.precio) || 0;
+          filas.push([
+            item.codigo, item.tipo, item.modelo, talla, qty,
+            precio.toFixed(2), (qty * precio).toFixed(2), item.observacion || ''
+          ]);
+        });
+      });
+
+    const csv = filas.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lista-calzado-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  window.renderTable = function() {
+    const tbody = document.getElementById('inventoryBody');
+    const modelosList = document.getElementById('modelosList');
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const filterTipo = document.getElementById('filterTipo').value;
+    tbody.innerHTML = '';
+    modelosList.innerHTML = '';
+
+    let totalModelos = 0, totalPares = 0, totalValor = 0;
+
+    const items = Object.values(window.inventario || {})
+      .filter(Boolean)
+      .sort((a, b) => String(a.codigo || '').localeCompare(String(b.codigo || '')));
+
+    items.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.modelo || '';
+      modelosList.appendChild(opt);
+
+      if (filterTipo !== 'Todos' && item.tipo !== filterTipo) return;
+      if (
+        search &&
+        !String(item.codigo || '').toLowerCase().includes(search) &&
+        !String(item.modelo || '').toLowerCase().includes(search)
+      ) return;
+
+      const entries = Object.entries(normalizarDetalleTallas(item)).sort(ordenarTallas);
+      const pares = entries.reduce((s, [, d]) => s + Number(d.qty || 0), 0);
+      const subtotal = entries.reduce((s, [, d]) => s + (Number(d.qty || 0) * Number(d.precio || 0)), 0);
+
+      totalModelos++;
+      totalPares += pares;
+      totalValor += subtotal;
+
+      const tallasHTML = entries.map(([t, d]) => {
+        const qty = Number(d.qty || 0);
+        const precio = Number(d.precio || 0);
+        return `
+          <span class="talla-chip ${qty > 1 ? 'doble' : ''}">
+            T${escaparHTML(t)}${qty > 1 ? ` x${qty}` : ''}
+            <span class="talla-price">(S/${precio.toFixed(2)})</span>
+          </span>
+        `;
+      }).join('');
+
+      const badgeClass = item.tipo === 'Zapatilla' ? 'badge-zapatilla' : 'badge-zapato';
+      const codigoSeguro = escaparHTML(item.codigo || '');
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${codigoSeguro}</strong></td>
+        <td><span class="badge ${badgeClass}">${escaparHTML(item.tipo || '')}</span></td>
+        <td>${escaparHTML(item.modelo || '')}</td>
+        <td><div class="tallas-box">${tallasHTML}</div></td>
+        <td><strong>${pares}</strong></td>
+        <td>S/ ${subtotal.toFixed(2)}</td>
+        <td><div class="obs-text">${escaparHTML(item.observacion || '-')}</div></td>
+        <td class="no-print">
+          <div class="actions">
+            <button type="button" class="btn-edit btn-sm" onclick="abrirModalEditar('${codigoSeguro}')">Editar</button>
+            <button type="button" class="btn-danger btn-sm" onclick="eliminarModelo('${codigoSeguro}')">Quitar</button>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    if (totalModelos === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding: 22px;">No hay calzado en la lista.</td></tr>`;
+    }
+
+    document.getElementById('totalModelos').textContent = totalModelos;
+    document.getElementById('totalPares').textContent = totalPares;
+    document.getElementById('totalValor').textContent = totalValor.toFixed(2);
+    document.getElementById('printSummary').textContent = `Fecha: ${new Date().toLocaleDateString('es-PE')} | Modelos: ${totalModelos} | Pares: ${totalPares} | Total: S/ ${totalValor.toFixed(2)}`;
+  };
+
+  window.renderTable();
+</script>
+</body>
+</html>
