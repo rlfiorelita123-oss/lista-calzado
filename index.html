@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lista de Calzado - Control y Devoluciones</title>
+  <style>
+    :root {
+      --primary: #1e293b;
+      --accent: #2563eb;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --danger: #dc2626;
+      --success: #16a34a;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1140px; margin: 0 auto; }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 15px; margin-bottom: 20px;
+      padding-bottom: 15px; border-bottom: 2px solid var(--border);
+    }
+    header h1 { font-size: 1.5rem; color: var(--primary); }
+    .subtitle { font-size: 0.9rem; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status-pill {
+      font-size: 0.78rem; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: #fef3c7; color: #92400e;
+    }
+    .status-pill.online { background: #dcfce7; color: #166534; }
+
+    .btn-group { display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      padding: 9px 15px; border: none; border-radius: 8px;
+      cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: 0.15s;
+    }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-success { background: var(--success); color: white; }
+    .btn-success:hover { background: #15803d; }
+    .btn-print { background: var(--primary); color: white; }
+    .btn-print:hover { background: #0f172a; }
+    .btn-danger { background: #fee2e2; color: var(--danger); }
+    .btn-danger:hover { background: #fecaca; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 20px; margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .card h2 { font-size: 1.08rem; margin-bottom: 14px; color: var(--primary); }
+
+    .header-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 12px; align-items: end;
+    }
+    .field label { display: block; font-size: 0.78rem; font-weight: 700; margin-bottom: 5px; color: var(--muted); }
+    .field input, .field select {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+      border-radius: 7px; font-size: 0.92rem; background: #fff;
+    }
+    .helper { font-size: 0.78rem; color: var(--muted); margin-top: 10px; }
+
+    .toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 15px;
+    }
+    .toolbar input, .toolbar select {
+      padding: 8px 12px; border: 1px solid var(--border); border-radius: 7px; font-size: 0.9rem;
+    }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.88rem; font-weight: 700; }
+    .stat-badge { background: #e0f2fe; color: #0369a1; padding: 6px 11px; border-radius: 7px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { padding: 11px 10px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; vertical-align: top; }
+    th { background: #f1f5f9; color: var(--primary); font-weight: 700; }
+    tr:hover { background: #f8fafc; }
+
+    .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; display: inline-block; }
+    .badge-zapatilla { background: #dbeafe; color: #1e40af; }
+    .badge-zapato { background: #fef3c7; color: #92400e; }
+
+    .tallas-box { display: flex; flex-wrap: wrap; gap: 6px; }
+    .talla-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: #f1f5f9; border: 1px solid #cbd5e1;
+      padding: 3px 8px; border-radius: 6px; font-size: 0.8rem; font-weight: 600;
+    }
+    .talla-chip span { color: var(--accent); }
+
+    .obs-text { font-size: 0.82rem; color: var(--muted); max-width: 200px; }
+    .btn-sm { padding: 5px 9px; font-size: 0.78rem; border-radius: 6px; }
+
+    .print-only { display: none; }
+    @media print {
+      body { background: white; padding: 0; }
+      .no-print { display: none !important; }
+      .print-only { display: block !important; margin-bottom: 14px; border-bottom: 1.5px solid #000; padding-bottom: 10px; }
+      .print-only h2 { font-size: 1.2rem; margin-bottom: 4px; }
+      .print-only p { font-size: 0.9rem; margin: 2px 0; }
+      .card { border: none; box-shadow: none; padding: 0; }
+      table { border: 1px solid #000; }
+      th, td { border: 1px solid #ccc; padding: 7px; font-size: 0.82rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header class="no-print">
+    <div>
+      <h1>Lista de Calzado</h1>
+      <div class="subtitle">
+        <span>Listado por código, tallas, precio y devolución</span>
+        <span id="syncStatus" class="status-pill">Conectando a Firebase...</span>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button class="btn-success" onclick="exportarCSV()">📊 Exportar CSV</button>
+      <button class="btn-print" onclick="window.print()">🖨️ Imprimir Lista</button>
+      <button class="btn-danger" onclick="limpiarParaDevolucion()">🗑️ Vaciar Lista</button>
+    </div>
+  </header>
+
+  <div class="print-only">
+    <h2 id="print-titulo">LISTA DE CALZADO / DEVOLUCIÓN A TIENDA</h2>
+    <p id="print-tienda"></p>
+    <p id="print-date"></p>
+    <p id="print-summary"></p>
+  </div>
+
+  <section class="card no-print">
+    <h2>Encabezado de Convenio / Lista</h2>
+    <div class="header-grid">
+      <div class="field">
+        <label>Tienda en Convenio</label>
+        <input type="text" id="tiendaConvenio" placeholder="Ej: Calzados Central" oninput="guardarEncabezado()">
+      </div>
+      <div class="field">
+        <label>Título del Documento</label>
+        <input type="text" id="tituloLista" placeholder="Ej: Relación para Devolución" oninput="guardarEncabezado()">
+      </div>
+      <div class="field">
+        <label>Referencia / Guía</label>
+        <input type="text" id="referenciaLista" placeholder="Ej: Lote Diciembre" oninput="guardarEncabezado()">
+      </div>
+    </div>
+  </section>
+
+  <section class="card no-print">
+    <h2>Añadir o Actualizar Código</h2>
+    <form id="itemForm" class="form-grid">
+      <div class="field">
+        <label>Código del Modelo</label>
+        <input type="text" id="codigo" list="codigosList" placeholder="Ej: ZAP-001" required oninput="autocompletarCodigo()">
+        <datalist id="codigosList"></datalist>
+      </div>
+      <div class="field">
+        <label>Tipo</label>
+        <select id="tipo">
+          <option value="Zapatilla">Zapatilla</option>
+          <option value="Zapato">Zapato</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Nombre / Modelo</label>
+        <input type="text" id="modelo" placeholder="Ej: Air Force Blanca" required>
+      </div>
+      <div class="field">
+        <label>Precio (S/)</label>
+        <input type="number" step="0.01" min="0" id="precio" placeholder="0.00" required>
+      </div>
+      <div class="field">
+        <label>Talla</label>
+        <input type="text" id="talla" placeholder="Ej: 38" required>
+      </div>
+      <div class="field">
+        <label>Cantidad (pares)</label>
+        <input type="number" id="cantidad" min="1" value="1" required>
+      </div>
+      <div class="field">
+        <label>Motivo / Observación</label>
+        <input type="text" id="observacion" placeholder="Ej: Para devolver">
+      </div>
+      <div class="field">
+        <button type="submit" class="btn-primary" style="width: 100%;">+ Guardar</button>
+      </div>
+    </form>
+    <p class="helper">Si repites un código, autocompleta datos y suma la talla indicada en la lista.</p>
+  </section>
+
+  <section class="card">
+    <div class="toolbar no-print">
+      <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <input type="text" id="searchInput" placeholder="Buscar por código, modelo o motivo..." oninput="renderTable()">
+        <select id="filterTipo" onchange="renderTable()">
+          <option value="Todos">Todos los tipos</option>
+          <option value="Zapatilla">Solo Zapatillas</option>
+          <option value="Zapato">Solo Zapatos</option>
+        </select>
+      </div>
+      <div class="stats">
+        <div class="stat-badge">Modelos: <span id="totalModelos">0</span></div>
+        <div class="stat-badge">Total Pares: <span id="totalPares">0</span></div>
+        <div class="stat-badge">Valor Total: S/ <span id="totalValor">0.00</span></div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Tipo</th>
+            <th>Modelo</th>
+            <th>Tallas</th>
+            <th>Precio</th>
+            <th>Pares</th>
+            <th>Motivo / Obs.</th>
+            <th class="no-print">Quitar</th>
+          </tr>
+        </thead>
+        <tbody id="inventoryBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBdw2HIXb1Xn77lJQA9Kdzni2jpng",
+    authDomain: "inventario-calzados.firebaseapp.com",
+    databaseURL: "https://inventario-calzados-default-rtdb.firebaseio.com",
+    projectId: "inventario-calzados",
+    storageBucket: "inventario-calzados.firebasestorage.app",
+    messagingSenderId: "866457113901",
+    appId: "1:866457113901:web:c3c97f26310b511952afa4",
+    measurementId: "G-RRZKW0M8HX"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const rootRef = ref(db, 'lista_calzado_app');
+
+  window.guardarTodoEnNube = (payload) => set(rootRef, payload);
+
+  onValue(rootRef, (snapshot) => {
+    const val = snapshot.val() || {};
+    window.inventario = val.items || {};
+    window.encabezado = val.encabezado || { tienda: '', titulo: '', referencia: '' };
+    if (window.cargarInputsEncabezado) window.cargarInputsEncabezado();
+    const pill = document.getElementById('syncStatus');
+    pill.textContent = 'Sincronizado con Firebase';
+    pill.classList.add('online');
+    if (window.renderTable) window.renderTable();
+  }, (err) => {
+    console.error(err);
+    const pill = document.getElementById('syncStatus');
+    pill.textContent = 'Error de conexión (modo local)';
+  });
+</script>
+
+<script>
+  const guardadoLocal = JSON.parse(localStorage.getItem('lista_calzado_app')) || {};
+  window.inventario = guardadoLocal.items || {};
+  window.encabezado = guardadoLocal.encabezado || { tienda: '', titulo: '', referencia: '' };
+
+  window.cargarInputsEncabezado = function() {
+    document.getElementById('tiendaConvenio').value = window.encabezado.tienda || '';
+    document.getElementById('tituloLista').value = window.encabezado.titulo || '';
+    document.getElementById('referenciaLista').value = window.encabezado.referencia || '';
+  };
+
+  function guardarDatos() {
+    const payload = {
+      items: window.inventario,
+      encabezado: window.encabezado
+    };
+    localStorage.setItem('lista_calzado_app', JSON.stringify(payload));
+    if (window.guardarTodoEnNube) {
+      window.guardarTodoEnNube(payload);
+    }
+    window.renderTable();
+  }
+
+  function guardarEncabezado() {
+    window.encabezado = {
+      tienda: document.getElementById('tiendaConvenio').value.trim(),
+      titulo: document.getElementById('tituloLista').value.trim(),
+      referencia: document.getElementById('referenciaLista').value.trim()
+    };
+    guardarDatos();
+  }
+
+  function autocompletarCodigo() {
+    const codigo = document.getElementById('codigo').value.trim().toUpperCase();
+    const existente = window.inventario[codigo];
+    if (existente) {
+      document.getElementById('tipo').value = existente.tipo;
+      document.getElementById('modelo').value = existente.modelo;
+      document.getElementById('precio').value = existente.precio;
+      if (existente.observacion) {
+        document.getElementById('observacion').value = existente.observacion;
+      }
+    }
+  }
+
+  document.getElementById('itemForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const codigo = document.getElementById('codigo').value.trim().toUpperCase();
+    const tipo = document.getElementById('tipo').value;
+    const modelo = document.getElementById('modelo').value.trim();
+    const precio = parseFloat(document.getElementById('precio').value) || 0;
+    const talla = document.getElementById('talla').value.trim();
+    const cantidad = parseInt(document.getElementById('cantidad').value, 10) || 1;
+    const observacion = document.getElementById('observacion').value.trim();
+
+    if (!window.inventario[codigo]) {
+      window.inventario[codigo] = { codigo, tipo, modelo, precio, observacion, tallas: {} };
+    } else {
+      window.inventario[codigo].tipo = tipo;
+      window.inventario[codigo].modelo = modelo;
+      window.inventario[codigo].precio = precio;
+      window.inventario[codigo].observacion = observacion;
+    }
+
+    const actual = Number(window.inventario[codigo].tallas[talla] || 0);
+    window.inventario[codigo].tallas[talla] = actual + cantidad;
+
+    guardarDatos();
+    document.getElementById('talla').value = '';
+    document.getElementById('cantidad').value = '1';
+    document.getElementById('talla').focus();
+  });
+
+  function eliminarModelo(codigo) {
+    if (confirm(`¿Quitar el código ${codigo} de la lista?`)) {
+      delete window.inventario[codigo];
+      guardarDatos();
+    }
+  }
+
+  function limpiarParaDevolucion() {
+    const texto = prompt('Escribe DEVOLVER para vaciar la lista (hazlo solo tras imprimir o exportar CSV):');
+    if (texto === 'DEVOLVER') {
+      window.inventario = {};
+      guardarDatos();
+    }
+  }
+
+  function exportarCSV() {
+    const filas = [
+      ['Tienda_Convenio', window.encabezado.tienda || '', 'Referencia', window.encabezado.referencia || ''],
+      [],
+      ['Codigo', 'Tipo', 'Modelo', 'Talla', 'Cantidad', 'Precio_Unitario', 'Subtotal', 'Motivo_Observacion']
+    ];
+
+    Object.values(window.inventario)
+      .sort((a, b) => a.codigo.localeCompare(b.codigo))
+      .forEach(item => {
+        const precio = Number(item.precio) || 0;
+        const tallas = Object.entries(item.tallas || {});
+        if (tallas.length === 0) {
+          filas.push([item.codigo, item.tipo, item.modelo, '', 0, precio.toFixed(2), '0.00', item.observacion || '']);
+        } else {
+          tallas.forEach(([talla, qty]) => {
+            const cant = Number(qty) || 0;
+            filas.push([
+              item.codigo, item.tipo, item.modelo, talla, cant,
+              precio.toFixed(2), (cant * precio).toFixed(2), item.observacion || ''
+            ]);
+          });
+        }
+      });
+
+    const csv = filas.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lista-calzado-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  window.renderTable = function() {
+    const tbody = document.getElementById('inventoryBody');
+    const datalist = document.getElementById('codigosList');
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const filterTipo = document.getElementById('filterTipo').value;
+
+    tbody.innerHTML = '';
+    datalist.innerHTML = '';
+
+    let totalModelos = 0;
+    let totalPares = 0;
+    let totalValor = 0;
+
+    const items = Object.values(window.inventario).sort((a, b) => a.codigo.localeCompare(b.codigo));
+
+    items.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.codigo;
+      datalist.appendChild(opt);
+
+      const obs = (item.observacion || '').toLowerCase();
+      if (filterTipo !== 'Todos' && item.tipo !== filterTipo) return;
+      if (
+        search &&
+        !item.codigo.toLowerCase().includes(search) &&
+        !item.modelo.toLowerCase().includes(search) &&
+        !obs.includes(search)
+      ) return;
+
+      const tallasEntries = Object.entries(item.tallas || {}).sort((a, b) => Number(a[0]) - Number(b[0]));
+      const paresModelo = tallasEntries.reduce((sum, [_, qty]) => sum + Number(qty), 0);
+      const precio = Number(item.precio) || 0;
+
+      totalModelos++;
+      totalPares += paresModelo;
+      totalValor += paresModelo * precio;
+
+      const tallasHTML = tallasEntries
+        .map(([talla, qty]) => `<span class="talla-chip">T${talla}: <span>${qty}</span></span>`)
+        .join('');
+
+      const badgeClass = item.tipo === 'Zapatilla' ? 'badge-zapatilla' : 'badge-zapato';
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${item.codigo}</strong></td>
+        <td><span class="badge ${badgeClass}">${item.tipo}</span></td>
+        <td>${item.modelo}</td>
+        <td><div class="tallas-box">${tallasHTML || '-'}</div></td>
+        <td>S/ ${precio.toFixed(2)}</td>
+        <td><strong>${paresModelo}</strong></td>
+        <td><div class="obs-text">${item.observacion || '-'}</div></td>
+        <td class="no-print">
+          <button type="button" class="btn-danger btn-sm" onclick="eliminarModelo('${item.codigo}')">Quitar</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    if (totalModelos === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:#64748b; padding: 24px;">No hay calzado en la lista.</td></tr>`;
+    }
+
+    document.getElementById('totalModelos').textContent = totalModelos;
+    document.getElementById('totalPares').textContent = totalPares;
+    document.getElementById('totalValor').textContent = totalValor.toFixed(2);
+
+    document.getElementById('print-titulo').textContent = (window.encabezado.titulo || 'LISTA DE CALZADO / DEVOLUCIÓN A TIENDA').toUpperCase();
+    const partesTienda = [];
+    if (window.encabezado.tienda) partesTienda.push(`Tienda: ${window.encabezado.tienda}`);
+    if (window.encabezado.referencia) partesTienda.push(`Referencia: ${window.encabezado.referencia}`);
+    document.getElementById('print-tienda').textContent = partesTienda.join(' | ');
+    document.getElementById('print-date').textContent = `Fecha de emisión: ${new Date().toLocaleDateString('es-PE')} ${new Date().toLocaleTimeString('es-PE')}`;
+    document.getElementById('print-summary').textContent = `Resumen: ${totalModelos} modelos | ${totalPares} pares | Valor total: S/ ${totalValor.toFixed(2)}`;
+  };
+
+  window.cargarInputsEncabezado();
+  window.renderTable();
+</script>
+</body>
+</html>
